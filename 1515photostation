@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>1515photostation by gregi</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#fff;--fg:#000;--muted:#555;--btn-bg:#000;--btn-fg:#fff;--dlg-bg:#fff;--input-bg:#f3f3f3;--shadow:#0004;--film-shadow:0 18px 42px rgba(0,0,0,.32)}
+body.dark{--bg:#000;--fg:#fff;--muted:#aaa;--btn-bg:#fff;--btn-fg:#000;--dlg-bg:#111;--input-bg:#1c1c1c;--shadow:#fff2;--film-shadow:0 18px 48px rgba(255,255,255,.22),0 8px 24px rgba(0,0,0,.9)}
+*{box-sizing:border-box;font-family:Inter,sans-serif}
+body{margin:0;background:var(--bg);color:var(--fg);padding:max(20px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom));transition:background .2s,color .2s}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+h1{font-size:22px;margin:0;letter-spacing:-.02em;cursor:pointer}
+header p{margin:4px 0 0;font-size:14px;color:var(--muted)}
+#theme{background:var(--btn-bg);color:var(--btn-fg);border:0;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:500;margin:0;cursor:pointer;flex-shrink:0}
+main{max-width:560px;margin:24px auto;text-align:center}
+button{background:var(--btn-bg);color:var(--btn-fg);border:0;border-radius:16px;padding:14px 22px;font-size:15px;font-weight:500;margin:5px;cursor:pointer}
+button.on{outline:2px solid var(--fg);outline-offset:3px}
+button:disabled{opacity:.35}
+[hidden]{display:none!important}
+.controls-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0 14px}
+input[type="text"],select{background:var(--input-bg);color:var(--fg);border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);border-radius:12px;padding:10px 12px;font-size:13px}
+input[type="text"]{flex:1 1 220px;max-width:340px}
+#film{width:100%;max-width:340px;height:auto;display:block;margin:0 auto 20px;box-shadow:var(--film-shadow);transition:box-shadow .25s ease}
+#stage{position:relative;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#000}
+video,#guide{position:absolute;inset:0;width:100%;height:100%}
+video{object-fit:cover;transform:scaleX(-1);filter:grayscale(1)}
+#guide{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:8 8;stroke-linecap:round}
+#count{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:96px;font-weight:700;text-shadow:0 0 12px #000}
+#preview{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.shot-card{display:flex;flex-direction:column;gap:4px;align-items:center}
+.shot-card img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#111}
+.shot-card button{padding:6px 8px;font-size:12px;border-radius:10px;margin:0;width:100%}
+.swap-btn{padding:4px 6px!important;font-size:11px!important;opacity:.85}
+.status-badge{display:inline-block;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:500;background:color-mix(in srgb,var(--fg) 10%,transparent);color:var(--fg);margin-bottom:8px}
+#qr{display:flex;justify-content:center;margin:16px;padding:10px;border-radius:12px;background:#fff;width:fit-content;margin-inline:auto}
+#qr:empty{display:none}
+#note{font-size:14px;color:var(--muted);line-height:1.5}
+dialog{background:var(--dlg-bg);color:var(--fg);border:0;border-radius:24px;padding:28px 20px;width:min(320px,90vw);text-align:center;box-shadow:0 12px 48px var(--shadow)}
+dialog::backdrop{background:#0008}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 onclick="location.href=location.pathname">1515photostation by gregi</h1>
+    <p>Make the long distance feel closer.</p>
+  </div>
+  <button id="theme" type="button" aria-label="Toggle dark mode">☾ Dark</button>
+</header>
+<main>
+  <div id="status" class="status-badge" hidden></div>
+  <section id="booth" hidden>
+    <div id="picker"><p>Tap a photo, then choose its guide</p><div id="slots"></div><div id="poses"></div>
+      <button id="same">Use this guide for all 4</button><button id="none">No guides (free)</button></div>
+    <div id="stage"><video playsinline muted autoplay></video><svg id="guide" viewBox="0 0 400 300"></svg><div id="count"></div></div>
+    <button id="snap">◉ Take 4 photos</button>
+    <div id="preview" hidden></div>
+    <button id="done-shots" hidden>✓ Finish film</button>
+    <label id="fallback" hidden><p>Camera blocked or unavailable. Allow it in your browser’s site settings and reload, or choose 4 photos instead.</p><input type="file" accept="image/*" multiple></label>
+  </section>
+  <canvas id="film"></canvas>
+  <div class="controls-row" id="customize">
+    <input id="custom-msg" type="text" maxlength="60" placeholder="Custom caption (optional)">
+    <select id="style-mode" aria-label="Film tone style">
+      <option value="bw">B&amp;W Classic</option>
+      <option value="contrast">High Contrast</option>
+      <option value="warm">Warm Vintage</option>
+    </select>
+    <label class="status-badge" style="cursor:pointer;margin:0;display:inline-flex;align-items:center;gap:6px">
+      <input id="show-date" type="checkbox" checked> Date stamp
+    </label>
+  </div>
+  <button id="start">◉ Take your photos</button>
+  <div id="actions" hidden>
+    <button id="invite">⌗ Invite with QR</button>
+    <button id="share">⇪ Share this photo</button>
+    <button id="save">↓ Save film</button>
+    <button id="retake">↻ Retake</button>
+    <button id="new-room">✦ New room</button>
+  </div>
+  <div id="qr"></div>
+  <p id="note"></p>
+</main>
+<dialog id="ask">
+  <h2>Allow camera access</h2>
+  <p>We need your camera to take your 4 photos. Tap Allow if your browser asks too.</p>
+  <button id="allow">Allow camera</button>
+  <button id="deny">Not now</button>
+</dialog>
+<script>
+const DB_URL = "https://photostation-d7bf4-default-rtdb.europe-west1.firebasedatabase.app/";
+
+const $ = s => document.querySelector(s);
+const video = $("video"), film = $("#film");
+
+const store = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+const setTheme = dark => {
+  document.body.classList.toggle("dark", dark);
+  $("#theme").textContent = dark ? "☀ Light" : "☾ Dark";
+  keep("theme", dark ? "dark" : "light");
+};
+setTheme(store("theme") === "dark");
+$("#theme").onclick = () => setTheme(!document.body.classList.contains("dark"));
+
+const MESSAGES = [
+  "Miles apart, same moment.",
+  "Different skies, same heart.",
+  "Distance is only a number we’re counting down.",
+  "Far from my arms, never far from my mind.",
+  "Two time zones, one of us.",
+  "Saving this seat until you’re here."
+];
+const L = "M400 120C370 60 280 80 290 150C295 200 360 230 400 260";
+const R = "M0 120C30 60 120 80 110 150C105 200 40 230 0 260";
+const POSES = {
+  heart: ["♡ Heart", L, R],
+  five: ["✋ High five", "M400 70h-55q-25 5-25 50v70q10 50 80 50", "M0 70h55q25 5 25 50v70q-10 50-80 50"],
+  cheek: ["☺ Cheek to cheek", "M280 150a60 75 0 1 0 120 0a60 75 0 1 0-120 0", "M0 150a60 75 0 1 0 120 0a60 75 0 1 0-120 0"],
+  pinky: ["☝ Pinky promise", "M400 210h-60q-35 0-35-35t35-30", "M0 210h60q35 0 35-35"],
+  free: ["✦ Free", "", ""]
+};
+let room = new URLSearchParams(location.hash.slice(1)).get("r");
+let side = room && store(room) !== "a" ? "b" : "a";
+let data = {
+  poses: ["heart", "five", "cheek", "free"],
+  msg: MESSAGES[Math.random() * MESSAGES.length | 0],
+  style: "bw",
+  showDate: true,
+  a: [],
+  b: []
+};
+let stream, timer, draftPhotos = [], swapFrom = null;
+
+const setStatus = text => {
+  const el = $("#status");
+  if (!text) { el.hidden = true; el.textContent = ""; return; }
+  el.hidden = false;
+  el.textContent = text;
+};
+
+const api = async (path, method = "GET", body) => {
+  const r = await fetch(`${DB_URL.replace(/\/+$/, "")}/rooms/${encodeURIComponent(path)}.json`, { method, body: body && JSON.stringify(body) });
+  if (!r.ok) throw Error(r.status);
+  return r.json();
+};
+const load = src => new Promise(done => {
+  if (!String(src).startsWith("data:image/jpeg")) return done(null);
+  const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = src;
+});
+
+function applyTone(px, mode) {
+  const d = px.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2];
+    if (mode === "contrast") {
+      const v = (lum - 128) * 1.45 + 132;
+      d[i] = d[i + 1] = d[i + 2] = v;
+    } else if (mode === "warm") {
+      const base = (lum - 128) * 1.05 + 130;
+      d[i] = base + 18;
+      d[i + 1] = base + 6;
+      d[i + 2] = base - 14;
+    } else {
+      d[i] = d[i + 1] = d[i + 2] = (lum - 128) * 1.1 + 132;
+    }
+  }
+}
+
+async function draw() {
+  await document.fonts.load("700 40px Inter").catch(() => {});
+  const imgs = await Promise.all([0,1,2,3].flatMap(n => [load(data.a?.[n]), load(data.b?.[n])]));
+  film.width = 1000; film.height = 1740;
+  const c = film.getContext("2d");
+  c.fillStyle = "#000"; c.fillRect(0, 0, 1000, 1740);
+  c.textAlign = "center";
+  imgs.forEach((img, i) => {
+    const x = 36 + (i % 2) * 466, y = 70 + (i >> 1) * 369;
+    if (img) return c.drawImage(img, x, y, 462, 347);
+    c.fillStyle = "#e8e8e8"; c.fillRect(x, y, 462, 347);
+    c.fillStyle = "#777"; c.font = "500 28px Inter";
+    c.fillText(i % 2 ? "them" : "you", x + 231, y + 183);
+  });
+  c.fillStyle = "#fff";
+  for (let y = 20; y < 1740; y += 60) { c.fillRect(10, y, 16, 26); c.fillRect(974, y, 16, 26); }
+  c.font = "500 30px Inter"; c.fillText(String(data.msg).slice(0, 60), 500, 1595);
+  if (data.showDate !== false) {
+    const stamp = new Date().toLocaleDateString("en-CA");
+    c.fillStyle = "#bbb";
+    c.font = "500 22px Inter";
+    c.fillText(stamp, 500, 1635);
+    c.fillStyle = "#fff";
+  }
+  c.font = "700 36px Inter"; c.fillText("1515photostation by gregi", 500, 1688);
+}
+
+let slot = 0;
+const poseOf = n => POSES[data.poses?.[n]] ? data.poses[n] : "free";
+function showGuide(n) {
+  slot = n;
+  $("#guide").innerHTML = `<path d="${POSES[poseOf(n)][side === "a" ? 1 : 2]}"/>`;
+  [...$("#slots").children].forEach((b, i) => {
+    b.textContent = `${i + 1}. ${POSES[poseOf(i)][0]}`;
+    b.classList.toggle("on", i === n);
+  });
+  document.querySelectorAll("#poses button").forEach(b => b.classList.toggle("on", b.dataset.k === poseOf(n)));
+}
+const button = (parent, text, click) => {
+  const b = document.createElement("button");
+  b.textContent = text; b.onclick = click; $(parent).append(b); return b;
+};
+for (let i = 0; i < 4; i++) button("#slots", "", () => showGuide(i));
+for (const [k, [name]] of Object.entries(POSES))
+  button("#poses", name, () => { data.poses[slot] = k; showGuide(slot); }).dataset.k = k;
+$("#same").onclick = () => { data.poses = Array(4).fill(poseOf(slot)); showGuide(slot); };
+$("#none").onclick = () => { data.poses = Array(4).fill("free"); showGuide(slot); };
+
+$("#custom-msg").oninput = e => {
+  const val = e.target.value.trim();
+  if (val) data.msg = val;
+  draw();
+};
+$("#style-mode").onchange = e => { data.style = e.target.value; draw(); };
+$("#show-date").onchange = e => { data.showDate = e.target.checked; draw(); };
+
+async function openBooth() {
+  swapFrom = null;
+  $("#booth").hidden = false; film.hidden = $("#start").hidden = $("#actions").hidden = true;
+  $("#preview").hidden = $("#done-shots").hidden = true;
+  $("#qr").innerHTML = ""; $("#picker").hidden = side === "b";
+  showGuide(0);
+  $("#fallback").hidden = true; $("#snap").hidden = false;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    video.srcObject = stream; await video.play();
+  } catch { $("#fallback").hidden = false; $("#snap").hidden = true; }
+}
+
+function shot(src, w, h, mirror) {
+  const cv = document.createElement("canvas"); cv.width = 480; cv.height = 360;
+  const c = cv.getContext("2d"), s = Math.max(480 / w, 360 / h);
+  if (mirror) { c.translate(480, 0); c.scale(-1, 1); }
+  c.drawImage(src, (480 - w * s) / 2, (360 - h * s) / 2, w * s, h * s);
+  const px = c.getImageData(0, 0, 480, 360);
+  applyTone(px, data.style || "bw");
+  c.putImageData(px, 0, 0);
+  return cv.toDataURL("image/jpeg", .8);
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+function renderPreview() {
+  const box = $("#preview");
+  box.innerHTML = "";
+  box.hidden = false;
+  $("#done-shots").hidden = false;
+  draftPhotos.forEach((src, idx) => {
+    const card = document.createElement("div");
+    card.className = "shot-card";
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = `Photo ${idx + 1}`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = `↻ #${idx + 1}`;
+    btn.onclick = () => retakeSingle(idx);
+
+    const swapBtn = document.createElement("button");
+    swapBtn.type = "button";
+    swapBtn.className = "swap-btn";
+    swapBtn.textContent = swapFrom === idx ? "✓ Pick target" : (swapFrom !== null ? "⇄ Swap here" : "⇄ Swap");
+    if (swapFrom === idx) swapBtn.classList.add("on");
+    swapBtn.onclick = () => {
+      if (swapFrom === null) {
+        swapFrom = idx;
+      } else if (swapFrom === idx) {
+        swapFrom = null;
+      } else {
+        [draftPhotos[swapFrom], draftPhotos[idx]] = [draftPhotos[idx], draftPhotos[swapFrom]];
+        swapFrom = null;
+      }
+      renderPreview();
+    };
+    card.append(img, btn, swapBtn);
+    box.append(card);
+  });
+}
+
+async function retakeSingle(idx) {
+  if (!video.videoWidth) return;
+  showGuide(idx);
+  $("#snap").disabled = $("#done-shots").disabled = true;
+  $("#picker").inert = true;
+  boxDisableRetakes(true);
+  for (let s = 3; s; s--) { $("#count").textContent = s; await wait(1000); }
+  $("#count").textContent = "";
+  draftPhotos[idx] = shot(video, video.videoWidth, video.videoHeight, true);
+  renderPreview();
+  $("#snap").disabled = $("#done-shots").disabled = false;
+  $("#picker").inert = false;
+  boxDisableRetakes(false);
+}
+
+function boxDisableRetakes(disabled) {
+  $("#preview").querySelectorAll("button").forEach(b => b.disabled = disabled);
+}
+
+async function finish(photos) {
+  data[side] = photos;
+  stream?.getTracks().forEach(t => t.stop());
+  $("#booth").hidden = true; film.hidden = $("#actions").hidden = false;
+  $("#invite").hidden = side === "b";
+  await draw();
+  if (room) {
+    await send();
+    setStatus(side === "b" ? "Room complete" : (data.b?.length ? "Room complete" : "Waiting for partner"));
+  }
+}
+async function send() {
+  try {
+    if (side === "a") await api(room + "/poses", "PUT", data.poses);
+    await api(room + "/" + side, "PUT", data[side]);
+    $("#note").textContent = side === "b" ? "Sent. Your film is complete." : "Updated.";
+  } catch { $("#note").textContent = "Couldn’t send your photos. Check your connection and retake."; }
+}
+
+$("#snap").onclick = async () => {
+  if (!video.videoWidth) return;
+  $("#snap").disabled = true;
+  $("#done-shots").hidden = true;
+  $("#picker").inert = true;
+  draftPhotos = [];
+  for (let n = 0; n < 4; n++) {
+    showGuide(n);
+    for (let s = 3; s; s--) { $("#count").textContent = s; await wait(1000); }
+    $("#count").textContent = "";
+    draftPhotos.push(shot(video, video.videoWidth, video.videoHeight, true));
+    await wait(500);
+  }
+  $("#snap").disabled = false; $("#picker").inert = false;
+  renderPreview();
+};
+$("#done-shots").onclick = () => {
+  if (draftPhotos.length === 4) finish(draftPhotos);
+};
+$("#fallback input").onchange = async e => {
+  const files = [...e.target.files].slice(0, 4);
+  if (files.length < 4) return alert("Please choose 4 photos.");
+  const photos = [];
+  for (const f of files) { const i = await createImageBitmap(f); photos.push(shot(i, i.width, i.height)); }
+  finish(photos);
+};
+
+function watch() {
+  clearInterval(timer);
+  setStatus("Waiting for partner");
+  timer = setInterval(async () => {
+    try {
+      const r = await api(room);
+      if (r?.b) {
+        clearInterval(timer);
+        data.b = r.b;
+        draw();
+        $("#qr").innerHTML = "";
+        setStatus("Room complete");
+        $("#note").textContent = "They joined. Your film is complete.";
+      }
+    } catch {}
+  }, 4000);
+}
+
+$("#invite").onclick = async () => {
+  if (!DB_URL) return $("#note").textContent = "Invites need a database. Add your Firebase URL to DB_URL.";
+  try {
+    if (!room) {
+      const id = crypto.randomUUID();
+      await api(id, "PUT", { poses: data.poses, msg: data.msg, a: data.a });
+      room = id; keep(id, "a"); history.replaceState(null, "", "#r=" + id);
+    }
+    const url = location.href;
+    $("#qr").innerHTML = "";
+    new QRCode($("#qr"), { text: url, width: 200, height: 200 });
+    setStatus("Waiting for partner");
+    $("#note").textContent = "Ask them to scan this, or send the link. Keep this page open to see their photos appear.";
+    const b = document.createElement("button");
+    b.textContent = "⧉ Copy link";
+    b.onclick = () => navigator.clipboard.writeText(url).then(() => b.textContent = "Copied");
+    $("#note").append(document.createElement("br"), b);
+    watch();
+  } catch { $("#note").textContent = "Couldn’t create the invite. Check the database URL and rules."; }
+};
+
+$("#new-room").onclick = () => {
+  clearInterval(timer);
+  room = null;
+  side = "a";
+  data = {
+    poses: ["heart", "five", "cheek", "free"],
+    msg: $("#custom-msg").value.trim() || MESSAGES[Math.random() * MESSAGES.length | 0],
+    style: $("#style-mode").value,
+    showDate: $("#show-date").checked,
+    a: [],
+    b: []
+  };
+  history.replaceState(null, "", location.pathname);
+  $("#qr").innerHTML = "";
+  $("#actions").hidden = true;
+  $("#start").hidden = false;
+  $("#note").textContent = "";
+  setStatus("");
+  draw();
+};
+
+const getFilmFile = () => new Promise(resolve => {
+  film.toBlob(blob => {
+    resolve(blob ? new File([blob], "1515-film.png", { type: "image/png" }) : null);
+  }, "image/png");
+});
+
+$("#share").onclick = async () => {
+  const file = await getFilmFile();
+  if (!file) return;
+  const sharePayload = { files: [file], title: "1515photostation by gregi", text: data.msg };
+  if (navigator.canShare?.({ files: [file] }) && navigator.share) {
+    try {
+      await navigator.share(sharePayload);
+      $("#note").textContent = "Shared! You can pick Messages, Instagram Story, or any other app from the share menu.";
+      return;
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+    }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  $("#note").textContent = "Direct sharing isn’t supported in this browser—downloaded 1515-film.png so you can send it in Messages or post it to Instagram Story.";
+};
+
+$("#save").onclick = async () => {
+  const file = await getFilmFile();
+  if (!file) return;
+  if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+};
+$("#start").onclick = $("#retake").onclick = () => $("#ask").showModal();
+$("#allow").onclick = () => { $("#ask").close(); openBooth(); };
+$("#deny").onclick = () => $("#ask").close();
+
+(async () => {
+  if (room) {
+    try {
+      const r = await api(room);
+      if (!r) throw Error();
+      data = { ...data, ...r };
+      data.poses ||= Array(4).fill("free");
+      if (side === "a" || r.b) {
+        $("#start").hidden = true; $("#actions").hidden = false; $("#retake").hidden = side !== "a";
+        setStatus(r.b ? "Room complete" : "Waiting for partner");
+        if (!r.b) watch();
+      } else {
+        setStatus("Invited");
+        $("#note").textContent = "You’re invited. Take your half of the film.";
+      }
+    } catch {
+      setStatus("Expired or invalid room");
+      $("#note").textContent = "This invite couldn’t be opened. Ask for a new link.";
+      $("#start").hidden = true;
+    }
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
